@@ -18,7 +18,10 @@ function ProtectedLayout() {
     <>
       <Navbar />
 
-      <main className="mx-auto min-h-screen max-w-7xl p-4 sm:p-6 lg:p-8">
+      <main
+        key={location.pathname}
+        className="page-fade mx-auto min-h-screen max-w-7xl p-4 sm:p-6 lg:p-8"
+      >
         <Outlet />
       </main>
 

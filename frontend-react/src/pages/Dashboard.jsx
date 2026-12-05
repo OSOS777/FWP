@@ -1,275 +1,462 @@
-
-import { useContext } from 'react'
+import { useContext, useState } from 'react'
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  AreaChart,
+  Area
+} from 'recharts'
 
 import { AppContext } from '../context/AppContext'
 import DataCard from '../components/DataCard'
+import PageHeader from '../components/PageHeader'
+import SegmentedControl from '../components/SegmentedControl'
+import Button from '../components/Button'
+import Modal from '../components/Modal'
+import {
+  filterByDays,
+  getTotalDuration,
+  getCalories,
+  getStreak,
+  getWeekData,
+  getMonthData,
+  getMuscleData,
+  getInsights,
+  getWeightData,
+  getRecentWorkouts,
+  formatDate
+} from '../utils/calculations'
+
+const RANGE_OPTIONS = [
+  { value: 'week', label: '7 days' },
+  { value: 'month', label: '30 days' }
+]
+
+const METRIC_OPTIONS = [
+  { value: 'minutes', label: 'Minutes' },
+  { value: 'calories', label: 'Calories' }
+]
+
+// Look of the chart tooltips and axes (matches the dark theme)
+const tooltipStyle = {
+  background: '#0F172A',
+  border: '1px solid #334155',
+  borderRadius: 8
+}
+
+const axisTick = { fill: '#94A3B8', fontSize: 12 }
 
 function Dashboard() {
-  const { workouts } = useContext(AppContext)
+  const { workouts, measurements, deleteWorkout } = useContext(AppContext)
 
-  // Get completed workouts
-  const completedWorkouts = workouts.filter((workout) => {
-    return workout.completed
-  })
+  const [range, setRange] = useState('week')
+  const [metric, setMetric] = useState('minutes')
+  const [workoutToDelete, setWorkoutToDelete] = useState(null)
 
-  // Calculate total workouts
-  const totalWorkouts = completedWorkouts.length
+  // ----- numbers for the selected range -----
+  const days = range === 'week' ? 7 : 30
+  const inRange = filterByDays(workouts, days)
 
-  // Calculate total duration
-  const totalDuration = completedWorkouts.reduce((total, workout) => {
-    return total + workout.duration
-  }, 0)
+  const totalMinutes = getTotalDuration(inRange)
+  const streak = getStreak(workouts)
 
-  // Get the start of the current week (Monday)
-  const today = new Date()
-  const day = today.getDay()
-  const difference = day === 0 ? 6 : day - 1
+  const chartData = range === 'week' ? getWeekData(workouts) : getMonthData(workouts)
+  const muscleData = getMuscleData(inRange)
+  const muscleTotal = muscleData.reduce((total, item) => total + item.value, 0)
 
-  const weekStart = new Date(today)
-  weekStart.setDate(today.getDate() - difference)
-  weekStart.setHours(0, 0, 0, 0)
+  const insights = getInsights(workouts)
+  const weightData = getWeightData(measurements)
+  const recent = getRecentWorkouts(workouts, 5)
 
-  // Create the days of the week
-  const weeklyWorkouts = [
-    { name: 'Mon', duration: 0 },
-    { name: 'Tue', duration: 0 },
-    { name: 'Wed', duration: 0 },
-    { name: 'Thu', duration: 0 },
-    { name: 'Fri', duration: 0 },
-    { name: 'Sat', duration: 0 },
-    { name: 'Sun', duration: 0 }
-  ]
+  // Weight change from the first to the last measurement
+  let weightChange = null
+  if (weightData.length >= 2) {
+    const first = weightData[0].weight
+    const last = weightData[weightData.length - 1].weight
+    weightChange = Math.round((last - first) * 10) / 10
+  }
 
-  // Add workout duration to the correct day
-  completedWorkouts.forEach((workout) => {
-    const parts = workout.date.split('-')
+  const rangeText = range === 'week' ? 'Last 7 days' : 'Last 30 days'
+  const metricUnit = metric === 'minutes' ? 'min' : 'kcal'
 
-    const workoutDate = new Date(
-      Number(parts[0]),
-      Number(parts[1]) - 1,
-      Number(parts[2])
-    )
-
-    const differenceInTime = workoutDate - weekStart
-
-    const dayIndex = Math.floor(
-      differenceInTime / (1000 * 60 * 60 * 24)
-    )
-
-    if (dayIndex >= 0 && dayIndex <= 6) {
-      weeklyWorkouts[dayIndex].duration += workout.duration
-    }
-  })
-
-  // Find the highest daily duration
-  const highestDuration = Math.max(
-    ...weeklyWorkouts.map((workout) => workout.duration),
-    1
-  )
-
-  // Calculate muscle group activity
-  const muscleGroups = [
-    'Chest',
-    'Back',
-    'Legs',
-    'Shoulders',
-    'Arms',
-    'Glutes'
-  ]
-
-  const muscles = muscleGroups.map((muscle) => {
-    const muscleWorkouts = completedWorkouts.filter((workout) => {
-      return workout.muscleGroups &&
-        workout.muscleGroups.includes(muscle)
-    })
-
-    const progress = totalWorkouts === 0
-      ? 0
-      : Math.round((muscleWorkouts.length / totalWorkouts) * 100)
-
-    return {
-      name: muscle,
-      progress: progress
-    }
-  })
-
-  // Calculate current workout streak
-  const todayDate = new Date()
-  todayDate.setHours(0, 0, 0, 0)
-
-  // Get completed workout dates, excluding future dates
-  const workoutDates = completedWorkouts
-    .filter((workout) => {
-      const parts = workout.date.split('-')
-
-      const workoutDate = new Date(
-        Number(parts[0]),
-        Number(parts[1]) - 1,
-        Number(parts[2])
-      )
-
-      return workoutDate <= todayDate
-    })
-    .map((workout) => workout.date)
-
-  // Remove duplicate dates
-  const uniqueDates = [...new Set(workoutDates)]
-
-  // Sort dates from newest to oldest
-  uniqueDates.sort((a, b) => new Date(b) - new Date(a))
-
-  let currentStreak = 0
-
-  if (uniqueDates.length > 0) {
-    const latestParts = uniqueDates[0].split('-')
-
-    const latestDate = new Date(
-      Number(latestParts[0]),
-      Number(latestParts[1]) - 1,
-      Number(latestParts[2])
-    )
-
-    const yesterday = new Date(todayDate)
-    yesterday.setDate(todayDate.getDate() - 1)
-
-    // A streak can continue if the last workout was today or yesterday
-    if (latestDate.getTime() === todayDate.getTime() ||
-        latestDate.getTime() === yesterday.getTime()) {
-
-      const dateSet = new Set(uniqueDates)
-
-      let checkDate = new Date(latestDate)
-
-      while (dateSet.has(
-        `${checkDate.getFullYear()}-${String(checkDate.getMonth() + 1).padStart(2, '0')}-${String(checkDate.getDate()).padStart(2, '0')}`
-      )) {
-        currentStreak++
-
-        checkDate.setDate(checkDate.getDate() - 1)
-      }
-    }
+  function confirmDelete() {
+    deleteWorkout(workoutToDelete.id)
+    setWorkoutToDelete(null)
   }
 
   return (
     <div className="mx-auto max-w-7xl space-y-8">
 
-      {/* Page heading */}
-      <section>
-        <h1 className="text-3xl font-bold sm:text-4xl">
-          Dashboard
-        </h1>
+      <PageHeader
+        title="Dashboard"
+        description="Track your fitness progress and activity."
+      >
+        <SegmentedControl
+          label="Choose a time range"
+          options={RANGE_OPTIONS}
+          value={range}
+          onChange={setRange}
+        />
+      </PageHeader>
 
-        <p className="mt-2 text-slate-400">
-          Track your fitness progress and activity.
-        </p>
-      </section>
-
-      {/* Statistics */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-
+      {/* Summary cards */}
+      <section
+        aria-label="Summary"
+        className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+      >
         <DataCard
-          title="Total Workouts"
-          value={totalWorkouts}
-          description="Completed workouts"
+          icon="🏋️"
+          title="Workouts"
+          value={inRange.length}
+          description={rangeText}
         />
 
         <DataCard
-          title="Total Duration"
-          value={`${totalDuration} min`}
-          description="Time spent working out"
+          icon="⏱️"
+          title="Total Time"
+          value={`${totalMinutes} min`}
+          description={rangeText}
         />
 
         <DataCard
+          icon="🔥"
+          title="Calories Burned"
+          value={getCalories(totalMinutes).toLocaleString()}
+          description="Estimate, about 6 kcal per minute"
+        />
+
+        <DataCard
+          icon="⚡"
           title="Current Streak"
-          value={`${currentStreak} days 🔥`}
-          description="Consecutive workout days"
+          value={`${streak} ${streak === 1 ? 'day' : 'days'}`}
+          description="Days in a row"
         />
-
       </section>
 
-      {/* Weekly activity */}
-      <section className="rounded-xl border border-slate-700 bg-slate-900 p-6">
+      {/* Bar chart and donut chart */}
+      <section className="grid gap-6 lg:grid-cols-3">
 
-        <h2 className="mb-6 text-xl font-semibold">
-          Weekly Activity
-        </h2>
+        <article className="rounded-xl border border-slate-700 bg-slate-900 p-4 sm:p-6 lg:col-span-2">
 
-        <div className="flex h-52 items-end justify-between gap-3">
-
-          {weeklyWorkouts.map((workout) => (
-            <div
-              key={workout.name}
-              className="flex h-full flex-1 flex-col items-center justify-end gap-2"
-            >
-
-              <p className="text-xs text-slate-400">
-                {workout.duration}
-              </p>
-
-              <div
-                className="w-full rounded-t-md bg-emerald-500"
-                style={{
-                  height: `${(workout.duration / highestDuration) * 150}px`,
-                  minHeight: workout.duration === 0 ? '4px' : '0'
-                }}
-              />
+          <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-xl font-semibold">
+                {range === 'week' ? 'Daily Activity' : 'Weekly Activity'}
+              </h2>
 
               <p className="text-sm text-slate-400">
-                {workout.name}
+                {metric === 'minutes' ? 'Workout minutes' : 'Estimated calories burned'}
               </p>
-
             </div>
-          ))}
 
-        </div>
+            <SegmentedControl
+              label="Choose what the chart shows"
+              options={METRIC_OPTIONS}
+              value={metric}
+              onChange={setMetric}
+            />
+          </div>
 
-        <p className="mt-4 text-sm text-slate-400">
-          Workout duration in minutes
-        </p>
+          <div
+            className="h-60 w-full sm:h-72"
+            role="img"
+            aria-label={`Bar chart of ${metric} for the selected time range`}
+          >
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chartData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                <CartesianGrid stroke="#334155" strokeDasharray="3 3" vertical={false} />
 
-      </section>
+                <XAxis dataKey="label" tick={axisTick} axisLine={false} tickLine={false} />
 
-      {/* Muscle group progress */}
-      <section className="rounded-xl border border-slate-700 bg-slate-900 p-6">
+                <YAxis tick={axisTick} axisLine={false} tickLine={false} allowDecimals={false} />
 
-        <h2 className="mb-2 text-xl font-semibold">
-          Muscle Group Progress
-        </h2>
-
-        <p className="mb-6 text-sm text-slate-400">
-          Percentage of completed workouts targeting each muscle group.
-        </p>
-
-        <div className="space-y-6">
-
-          {muscles.map((muscle) => (
-            <div key={muscle.name}>
-
-              <div className="mb-2 flex justify-between">
-                <p className="text-slate-300">
-                  {muscle.name}
-                </p>
-
-                <p className="text-emerald-400">
-                  {muscle.progress}%
-                </p>
-              </div>
-
-              <div className="h-3 rounded-full bg-slate-700">
-
-                <div
-                  className="h-3 rounded-full bg-emerald-500"
-                  style={{ width: `${muscle.progress}%` }}
+                <Tooltip
+                  cursor={{ fill: 'rgba(148, 163, 184, 0.1)' }}
+                  contentStyle={tooltipStyle}
+                  labelStyle={{ color: '#F8FAFC' }}
+                  itemStyle={{ color: '#34D399' }}
+                  formatter={(value) => [`${value} ${metricUnit}`, metric === 'minutes' ? 'Duration' : 'Calories']}
                 />
 
+                <Bar dataKey={metric} fill="#10B981" radius={[6, 6, 0, 0]} maxBarSize={48} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+
+        </article>
+
+        <article className="rounded-xl border border-slate-700 bg-slate-900 p-4 sm:p-6">
+
+          <h2 className="text-xl font-semibold">Muscle Groups</h2>
+          <p className="mb-4 text-sm text-slate-400">{rangeText}</p>
+
+          {muscleData.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-slate-700 p-6 text-center text-slate-400">
+              No workouts in this period.
+            </p>
+          ) : (
+            <>
+              <div
+                className="relative h-52 w-full"
+                role="img"
+                aria-label="Donut chart of workouts by muscle group"
+              >
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={muscleData}
+                      dataKey="value"
+                      nameKey="name"
+                      innerRadius="60%"
+                      outerRadius="90%"
+                      paddingAngle={3}
+                      stroke="none"
+                    />
+
+                    <Tooltip
+                      contentStyle={tooltipStyle}
+                      itemStyle={{ color: '#E2E8F0' }}
+                      formatter={(value, name) => [`${value} sessions`, name]}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+
+                {/* Number in the middle of the donut */}
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                  <p className="text-2xl font-bold">{inRange.length}</p>
+                  <p className="text-xs text-slate-400">workouts</p>
+                </div>
               </div>
 
-            </div>
-          ))}
+              <ul className="mt-4 space-y-2 text-sm">
+                {muscleData.map((item) => (
+                  <li key={item.name} className="flex items-center justify-between gap-3">
+                    <span className="flex items-center gap-2 text-slate-300">
+                      <span
+                        aria-hidden="true"
+                        className="h-3 w-3 rounded-full"
+                        style={{ backgroundColor: item.fill }}
+                      />
+                      {item.name}
+                    </span>
 
-        </div>
+                    <span className="text-slate-400">
+                      {item.value} ({Math.round((item.value / muscleTotal) * 100)}%)
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+
+        </article>
 
       </section>
+
+      {/* Weight chart and insights */}
+      <section className="grid gap-6 lg:grid-cols-3">
+
+        <article className="rounded-xl border border-slate-700 bg-slate-900 p-4 sm:p-6 lg:col-span-2">
+
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-semibold">Weight Progress</h2>
+              <p className="text-sm text-slate-400">From your body measurements</p>
+            </div>
+
+            {weightChange !== null && (
+              <span
+                className={`rounded-full px-3 py-1 text-sm font-semibold ${
+                  weightChange <= 0
+                    ? 'bg-emerald-500/15 text-emerald-400'
+                    : 'bg-amber-500/15 text-amber-400'
+                }`}
+              >
+                {weightChange > 0 ? '+' : ''}{weightChange} kg
+              </span>
+            )}
+          </div>
+
+          {weightData.length < 2 ? (
+            <div className="rounded-lg border border-dashed border-slate-700 p-6 text-center text-slate-400">
+              <p>Add at least two measurements to see your weight trend.</p>
+
+              <Button to="/measurements" variant="outline" className="mt-4">
+                Add measurement
+              </Button>
+            </div>
+          ) : (
+            <div
+              className="h-60 w-full sm:h-64"
+              role="img"
+              aria-label="Area chart of your weight over time"
+            >
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={weightData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="weightFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#10B981" stopOpacity={0.4} />
+                      <stop offset="100%" stopColor="#10B981" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+
+                  <CartesianGrid stroke="#334155" strokeDasharray="3 3" vertical={false} />
+
+                  <XAxis dataKey="date" tick={axisTick} axisLine={false} tickLine={false} />
+
+                  <YAxis
+                    tick={axisTick}
+                    axisLine={false}
+                    tickLine={false}
+                    domain={['dataMin - 1', 'dataMax + 1']}
+                  />
+
+                  <Tooltip
+                    contentStyle={tooltipStyle}
+                    labelStyle={{ color: '#F8FAFC' }}
+                    itemStyle={{ color: '#34D399' }}
+                    formatter={(value) => [`${value} kg`, 'Weight']}
+                  />
+
+                  <Area
+                    type="monotone"
+                    dataKey="weight"
+                    stroke="#10B981"
+                    strokeWidth={3}
+                    fill="url(#weightFill)"
+                    dot={{ r: 4, fill: '#10B981' }}
+                    activeDot={{ r: 6 }}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+
+        </article>
+
+        <article className="rounded-xl border border-slate-700 bg-slate-900 p-4 sm:p-6">
+
+          <h2 className="mb-4 text-xl font-semibold">Insights</h2>
+
+          <ul className="space-y-4">
+
+            <li className="flex items-start gap-3">
+              <span aria-hidden="true" className="text-xl">🏆</span>
+              <div>
+                <p className="text-sm text-slate-400">Best day (last 7 days)</p>
+                <p className="font-semibold">
+                  {insights.bestDay
+                    ? `${insights.bestDay.label} · ${insights.bestDay.minutes} min`
+                    : 'No workouts yet'}
+                </p>
+              </div>
+            </li>
+
+            <li className="flex items-start gap-3">
+              <span aria-hidden="true" className="text-xl">📈</span>
+              <div>
+                <p className="text-sm text-slate-400">This week vs last week</p>
+                <p className="font-semibold">
+                  {insights.change === null
+                    ? 'Not enough data yet'
+                    : `${insights.change > 0 ? '+' : ''}${insights.change}% training time`}
+                </p>
+              </div>
+            </li>
+
+            <li className="flex items-start gap-3">
+              <span aria-hidden="true" className="text-xl">💪</span>
+              <div>
+                <p className="text-sm text-slate-400">Most trained muscle (30 days)</p>
+                <p className="font-semibold">{insights.topMuscle || 'No data yet'}</p>
+              </div>
+            </li>
+
+            <li className="flex items-start gap-3">
+              <span aria-hidden="true" className="text-xl">⏳</span>
+              <div>
+                <p className="text-sm text-slate-400">Average workout length</p>
+                <p className="font-semibold">{insights.average} min</p>
+              </div>
+            </li>
+
+          </ul>
+
+        </article>
+
+      </section>
+
+      {/* Recent workouts */}
+      <section className="rounded-xl border border-slate-700 bg-slate-900 p-4 sm:p-6">
+
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-xl font-semibold">Recent Workouts</h2>
+
+          <Button to="/workout" className="py-2 text-sm">
+            + New workout
+          </Button>
+        </div>
+
+        {recent.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-slate-700 p-6 text-center text-slate-400">
+            No workouts yet. Start your first one!
+          </p>
+        ) : (
+          <ul className="divide-y divide-slate-700">
+            {recent.map((workout) => (
+              <li
+                key={workout.id}
+                className="flex flex-wrap items-center justify-between gap-3 py-3"
+              >
+                <div>
+                  <p className="font-medium">{workout.name}</p>
+
+                  <p className="text-sm text-slate-400">
+                    {formatDate(workout.date)} · {workout.duration} min · {workout.exercises} exercises
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setWorkoutToDelete(workout)}
+                  aria-label={`Delete ${workout.name} from ${formatDate(workout.date)}`}
+                  className="rounded-lg border border-slate-600 px-3 py-2 text-sm text-slate-200 transition-colors hover:border-red-400 hover:text-red-400 focus-visible:outline-2 focus-visible:outline-emerald-400"
+                >
+                  Delete
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+      </section>
+
+      {/* Delete confirmation */}
+      <Modal
+        isOpen={workoutToDelete !== null}
+        onClose={() => setWorkoutToDelete(null)}
+        title="Delete this workout?"
+      >
+        <p className="text-slate-300">
+          "{workoutToDelete?.name}" will be removed and your charts will update. This cannot be undone.
+        </p>
+
+        <div className="mt-6 flex gap-3">
+          <Button variant="danger" onClick={confirmDelete}>
+            Delete
+          </Button>
+
+          <Button variant="outline" onClick={() => setWorkoutToDelete(null)}>
+            Cancel
+          </Button>
+        </div>
+      </Modal>
 
     </div>
   )

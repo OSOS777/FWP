@@ -1,97 +1,63 @@
-
 import { useContext } from 'react'
 import { Link } from 'react-router-dom'
 
 import { AppContext } from '../context/AppContext'
 import DataCard from '../components/DataCard'
 import Button from '../components/Button'
+import {
+  filterByDays,
+  getTotalDuration,
+  getStreak,
+  getNextWorkout,
+  formatDate
+} from '../utils/calculations'
+
+// How many workouts the user wants per week
+const WEEKLY_GOAL = 4
+
+const quickLinks = [
+  { title: 'Exercise Library', text: 'Browse and search exercises.', path: '/exercises', icon: '🏋️' },
+  { title: 'Start a Workout', text: 'Log sets, reps and rest time.', path: '/workout', icon: '⏱️' },
+  { title: 'Measurements', text: 'Track your weight and body size.', path: '/measurements', icon: '📏' },
+  { title: 'Dashboard', text: 'See your charts and insights.', path: '/dashboard', icon: '📊' }
+]
+
+function getGreeting() {
+  const hour = new Date().getHours()
+
+  if (hour < 12) {
+    return 'Good morning'
+  }
+
+  if (hour < 18) {
+    return 'Good afternoon'
+  }
+
+  return 'Good evening'
+}
 
 function Home() {
   const { user, workouts } = useContext(AppContext)
 
-  // Get today's date
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
+  // Numbers for the last 7 days
+  const thisWeek = filterByDays(workouts, 7)
+  const weekMinutes = getTotalDuration(thisWeek)
+  const streak = getStreak(workouts)
+  const nextWorkout = getNextWorkout(workouts)
 
-  // Get the start of this week (Monday)
-  const day = today.getDay()
-  const difference = day === 0 ? 6 : day - 1
-
-  const weekStart = new Date(today)
-  weekStart.setDate(today.getDate() - difference)
-
-  // Get completed workouts from this week
-  const thisWeekWorkouts = workouts.filter((workout) => {
-    const workoutDate = new Date(workout.date + 'T00:00:00')
-
-    return (
-      workout.completed &&
-      workoutDate >= weekStart &&
-      workoutDate <= today
-    )
-  })
-
-  // Calculate weekly statistics
-  const totalWorkouts = thisWeekWorkouts.length
-
-  const totalDuration = thisWeekWorkouts.reduce((total, workout) => {
-    return total + workout.duration
-  }, 0)
-
-  // Calculate current streak
-  const completedDates = workouts
-    .filter((workout) => {
-      const workoutDate = new Date(workout.date + 'T00:00:00')
-      return workout.completed && workoutDate <= today
-    })
-    .map((workout) => workout.date)
-
-  const uniqueDates = [...new Set(completedDates)].sort().reverse()
-
-  let currentStreak = 0
-
-  if (uniqueDates.length > 0) {
-    const latestDate = new Date(uniqueDates[0] + 'T00:00:00')
-    const yesterday = new Date(today)
-    yesterday.setDate(today.getDate() - 1)
-
-    if (latestDate.getTime() === today.getTime() ||
-        latestDate.getTime() === yesterday.getTime()) {
-
-      const dateSet = new Set(uniqueDates)
-      const checkDate = new Date(latestDate)
-
-      while (dateSet.has(
-        `${checkDate.getFullYear()}-${String(checkDate.getMonth() + 1).padStart(2, '0')}-${String(checkDate.getDate()).padStart(2, '0')}`
-      )) {
-        currentStreak++
-
-        checkDate.setDate(checkDate.getDate() - 1)
-      }
-    }
-  }
-
-  // Get the next upcoming workout
-  const upcomingWorkouts = workouts
-    .filter((workout) => {
-      const workoutDate = new Date(workout.date + 'T00:00:00')
-      return !workout.completed && workoutDate >= today
-    })
-    .sort((a, b) => new Date(a.date) - new Date(b.date))
-
-  const nextWorkout = upcomingWorkouts[0]
+  const goalPercent = Math.min(100, Math.round((thisWeek.length / WEEKLY_GOAL) * 100))
 
   return (
     <div className="mx-auto max-w-7xl space-y-8">
 
-      {/* Welcome section */}
+      {/* Welcome */}
       <section>
         <p className="mb-2 text-emerald-400">
           YOUR FITNESS JOURNEY
         </p>
 
         <h1 className="text-3xl font-bold sm:text-4xl">
-          Welcome back, {user.name}!
+          {getGreeting()}, {user.name.split(' ')[0]}!
         </h1>
 
         <p className="mt-2 text-slate-400">
@@ -99,33 +65,69 @@ function Home() {
         </p>
       </section>
 
-      {/* Weekly statistics */}
+      {/* This week */}
       <section>
         <h2 className="mb-4 text-xl font-semibold">
-          This Week
+          Last 7 Days
         </h2>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
 
           <DataCard
+            icon="🏋️"
             title="Workouts Completed"
-            value={totalWorkouts}
+            value={thisWeek.length}
             description="This week"
           />
 
           <DataCard
+            icon="⏱️"
             title="Workout Duration"
-            value={`${totalDuration} min`}
+            value={`${weekMinutes} min`}
             description="Total this week"
           />
 
           <DataCard
+            icon="⚡"
             title="Current Streak"
-            value={`${currentStreak} days 🔥`}
-            description="Consecutive workout days"
+            value={`${streak} ${streak === 1 ? 'day' : 'days'}`}
+            description="Days in a row"
           />
 
         </div>
+      </section>
+
+      {/* Weekly goal */}
+      <section className="rounded-xl border border-slate-700 bg-slate-900 p-5">
+
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="text-xl font-semibold">Weekly Goal</h2>
+
+          <p className="text-sm text-slate-400">
+            {thisWeek.length} of {WEEKLY_GOAL} workouts
+          </p>
+        </div>
+
+        <div
+          role="progressbar"
+          aria-label="Weekly goal progress"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={goalPercent}
+          className="h-3 overflow-hidden rounded-full bg-slate-700"
+        >
+          <div
+            className="h-3 rounded-full bg-emerald-500 transition-all duration-700"
+            style={{ width: `${goalPercent}%` }}
+          />
+        </div>
+
+        <p className="mt-3 text-sm text-slate-400">
+          {goalPercent >= 100
+            ? 'Goal reached! Great job this week 🎉'
+            : `${WEEKLY_GOAL - thisWeek.length} more ${WEEKLY_GOAL - thisWeek.length === 1 ? 'workout' : 'workouts'} to reach your goal.`}
+        </p>
+
       </section>
 
       {/* Next workout */}
@@ -142,7 +144,7 @@ function Home() {
             </h2>
 
             <p className="mt-2 text-slate-400">
-              Get ready for your next training session!
+              Planned for {formatDate(nextWorkout.date)}. Get ready!
             </p>
 
             <div className="mt-4 flex flex-wrap gap-5 text-sm text-slate-300">
@@ -150,11 +152,9 @@ function Home() {
               <p>Exercises: {nextWorkout.exercises}</p>
             </div>
 
-            <Link to="/workout">
-              <Button>
-                Start Workout
-              </Button>
-            </Link>
+            <Button to="/workout" className="mt-6">
+              Start Workout
+            </Button>
           </>
         ) : (
           <>
@@ -163,41 +163,44 @@ function Home() {
             </h2>
 
             <p className="mt-2 text-slate-400">
-              You have no scheduled workouts. Add a new workout to get started.
+              You have nothing planned. Start a new workout to keep your streak.
             </p>
 
-            <Link to="/workout">
-              <Button>
-                View Workouts
-              </Button>
-            </Link>
+            <Button to="/workout" className="mt-6">
+              Start a Workout
+            </Button>
           </>
         )}
 
       </section>
 
-      {/* Current routine */}
-      <section className="rounded-xl border border-slate-700 bg-slate-900 p-5">
-
-        <h2 className="text-xl font-semibold">
-          Current Routine
+      {/* Quick links */}
+      <section>
+        <h2 className="mb-4 text-xl font-semibold">
+          Quick Access
         </h2>
 
-        <p className="mt-2 text-slate-400">
-          Push / Pull / Legs / Upper / Lower
-        </p>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {quickLinks.map((link) => (
+            <Link
+              key={link.path}
+              to={link.path}
+              className="group rounded-xl border border-slate-700 bg-slate-900 p-5 transition duration-200 hover:-translate-y-1 hover:border-emerald-500/60 focus-visible:outline-2 focus-visible:outline-emerald-400"
+            >
+              <span aria-hidden="true" className="text-2xl">
+                {link.icon}
+              </span>
 
-        <p className="mt-1 text-sm text-slate-400">
-          A weekly routine focused on strength and fitness.
-        </p>
+              <h3 className="mt-3 font-semibold group-hover:text-emerald-400">
+                {link.title}
+              </h3>
 
-        <Link
-          to="/workout"
-          className="mt-4 inline-block font-semibold text-emerald-400 hover:text-emerald-300"
-        >
-          View Workouts →
-        </Link>
-
+              <p className="mt-1 text-sm text-slate-400">
+                {link.text}
+              </p>
+            </Link>
+          ))}
+        </div>
       </section>
 
     </div>
