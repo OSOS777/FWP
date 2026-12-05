@@ -2,8 +2,8 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom'
 
 import AppProvider from './context/AppContext'
 
-import Navbar from './components/Navbar'
-import Footer from './components/Footer'
+import ProtectedLayout from './components/ProtectedLayout'
+import PublicRoute from './components/PublicRoute'
 
 import Home from './pages/Home'
 import Dashboard from './pages/Dashboard'
@@ -23,34 +23,28 @@ function App() {
   return (
     <AppProvider>
       <BrowserRouter>
+        <Routes>
 
-        <Navbar />
-
-        <main className="min-h-screen p-4 sm:p-6 lg:p-8">
-
-          <Routes>
-            <Route path="/" element={<Home />} />
-
-            <Route path="/dashboard" element={<Dashboard />} />
-
-            <Route path="/profile" element={<Profile />} />
-
-            <Route path="/edit-profile" element={<EditProfile />} />
-
-            <Route path="*" element={<NotFound />} />
-
-            <Route path="/exercises" element={<ExerciseLibrary />} />
-            <Route path="/exercises/:id" element={<ExerciseDetails />} />
+          {/* Pages for people who are not logged in */}
+          <Route element={<PublicRoute />}>
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
-            <Route path="/measurements" element={<Measurements />} />
+          </Route>
+
+          {/* Pages that need a login */}
+          <Route element={<ProtectedLayout />}>
+            <Route path="/" element={<Home />} />
+            <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/workout" element={<Workout />} />
-          </Routes>
+            <Route path="/exercises" element={<ExerciseLibrary />} />
+            <Route path="/exercises/:id" element={<ExerciseDetails />} />
+            <Route path="/measurements" element={<Measurements />} />
+            <Route path="/profile" element={<Profile />} />
+            <Route path="/edit-profile" element={<EditProfile />} />
+            <Route path="*" element={<NotFound />} />
+          </Route>
 
-        </main>
-
-        <Footer />
-
+        </Routes>
       </BrowserRouter>
     </AppProvider>
   )

@@ -1,42 +1,59 @@
-
 import { createContext, useState, useEffect } from 'react'
 
-import userData from '../data/user'
+import demoUser from '../data/user'
 import workoutData from '../data/workouts'
 import exerciseData from '../data/exercises'
 import measurementData from '../data/measurements'
 
 import { saveData, getData } from '../utils/storage'
+import { calculateAge } from '../utils/validation'
 
 // Create shared context
 export const AppContext = createContext()
 
+// The password should never be sent to the pages
+function removePassword(account) {
+  const safeUser = { ...account }
+  delete safeUser.password
+  return safeUser
+}
+
 function AppProvider({ children }) {
 
-  // Load user data
-  const [user, setUser] = useState(() => {
-    return getData('user') || userData
+  // All registered accounts
+  const [users, setUsers] = useState(() => {
+    return getData('fwp_users') || [demoUser]
   })
 
-  // Load workout data
+  // The id of the logged in account (null = nobody is logged in)
+  const [sessionId, setSessionId] = useState(() => {
+    return getData('fwp_session')
+  })
+
   const [workouts, setWorkouts] = useState(() => {
     return getData('workouts_v3') || workoutData
   })
 
-  // Load exercise data
   const [exercises, setExercises] = useState(() => {
     return getData('exercises') || exerciseData
   })
 
-  // Load measurement data
   const [measurements, setMeasurements] = useState(() => {
     return getData('measurements') || measurementData
   })
 
+  // The current user, or null when logged out
+  const currentAccount = users.find((account) => account.id === sessionId)
+  const user = currentAccount ? removePassword(currentAccount) : null
+
   // Save data whenever it changes
   useEffect(() => {
-    saveData('user', user)
-  }, [user])
+    saveData('fwp_users', users)
+  }, [users])
+
+  useEffect(() => {
+    saveData('fwp_session', sessionId)
+  }, [sessionId])
 
   useEffect(() => {
     saveData('workouts_v3', workouts)
@@ -50,20 +67,74 @@ function AppProvider({ children }) {
     saveData('measurements', measurements)
   }, [measurements])
 
-  // Update user information
-  function updateUser(newUser) {
-    setUser(newUser)
+  // ----- authentication -----
+
+  // Returns an error message, or null if the login worked
+  function login(email, password) {
+    const found = users.find((account) => {
+      return (
+        account.email.toLowerCase() === email.trim().toLowerCase() &&
+        account.password === password
+      )
+    })
+
+    if (!found) {
+      return 'Email or password is incorrect.'
+    }
+
+    setSessionId(found.id)
+    return null
   }
 
-  // Add a new workout
+  // Returns an error message, or null if the account was created
+  function register(values) {
+    const emailTaken = users.some((account) => {
+      return account.email.toLowerCase() === values.email.trim().toLowerCase()
+    })
+
+    if (emailTaken) {
+      return 'An account with this email already exists.'
+    }
+
+    const newAccount = {
+      id: Date.now(),
+      name: values.fullName.trim(),
+      email: values.email.trim(),
+      password: values.password,
+      dateOfBirth: values.dob,
+      age: calculateAge(values.dob),
+      gender: values.gender,
+      goal: values.goal,
+      height: 0,
+      weight: 0,
+      goals: [values.goal],
+      profileImage: ''
+    }
+
+    setUsers((currentUsers) => [...currentUsers, newAccount])
+    setSessionId(newAccount.id)
+    return null
+  }
+
+  function logout() {
+    setSessionId(null)
+  }
+
+  // Update the logged in user (the password stays as it is)
+  function updateUser(changes) {
+    setUsers((currentUsers) =>
+      currentUsers.map((account) =>
+        account.id === sessionId ? { ...account, ...changes } : account
+      )
+    )
+  }
+
+  // ----- workouts -----
+
   function addWorkout(workout) {
-    setWorkouts((currentWorkouts) => [
-      ...currentWorkouts,
-      workout
-    ])
+    setWorkouts((currentWorkouts) => [...currentWorkouts, workout])
   }
 
-  // Update an existing workout
   function updateWorkout(updatedWorkout) {
     setWorkouts((currentWorkouts) =>
       currentWorkouts.map((workout) =>
@@ -72,22 +143,18 @@ function AppProvider({ children }) {
     )
   }
 
-  // Delete a workout
   function deleteWorkout(id) {
     setWorkouts((currentWorkouts) =>
       currentWorkouts.filter((workout) => workout.id !== id)
     )
   }
 
-  // Add a new exercise
+  // ----- exercises -----
+
   function addExercise(exercise) {
-    setExercises((currentExercises) => [
-      ...currentExercises,
-      exercise
-    ])
+    setExercises((currentExercises) => [...currentExercises, exercise])
   }
 
-  // Update an existing exercise
   function updateExercise(updatedExercise) {
     setExercises((currentExercises) =>
       currentExercises.map((exercise) =>
@@ -96,45 +163,38 @@ function AppProvider({ children }) {
     )
   }
 
-  // Delete an exercise
   function deleteExercise(id) {
     setExercises((currentExercises) =>
       currentExercises.filter((exercise) => exercise.id !== id)
     )
   }
 
-  // Add a new measurement
+  // ----- measurements -----
+
   function addMeasurement(measurement) {
-    setMeasurements((currentMeasurements) => [
-      ...currentMeasurements,
-      measurement
-    ])
+    setMeasurements((currentMeasurements) => [...currentMeasurements, measurement])
   }
 
-  // Update an existing measurement
   function updateMeasurement(updatedMeasurement) {
     setMeasurements((currentMeasurements) =>
       currentMeasurements.map((measurement) =>
-        measurement.id === updatedMeasurement.id
-          ? updatedMeasurement
-          : measurement
+        measurement.id === updatedMeasurement.id ? updatedMeasurement : measurement
       )
     )
   }
 
-  // Delete a measurement
   function deleteMeasurement(id) {
     setMeasurements((currentMeasurements) =>
-      currentMeasurements.filter((measurement) =>
-        measurement.id !== id
-      )
+      currentMeasurements.filter((measurement) => measurement.id !== id)
     )
   }
 
   // Share data and functions with all pages
   const value = {
     user,
-    setUser,
+    login,
+    register,
+    logout,
     updateUser,
 
     workouts,

@@ -1,108 +1,118 @@
+import { useState, useContext } from 'react'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
 
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-
-import { saveData } from '../utils/storage'
-import { isValidEmail, isValidPassword } from '../utils/validation'
+import { AppContext } from '../context/AppContext'
+import InputField from '../components/InputField'
+import Button from '../components/Button'
+import { validateLogin } from '../utils/validation'
 
 function Login() {
+  const { login } = useContext(AppContext)
   const navigate = useNavigate()
+  const location = useLocation()
 
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
+  // The page the user wanted before being sent to login
+  const from = location.state?.from || '/'
+
+  const [values, setValues] = useState({ email: '', password: '' })
+  const [errors, setErrors] = useState({})
+  const [formError, setFormError] = useState('')
+
+  function handleChange(event) {
+    const { name, value } = event.target
+
+    setValues({ ...values, [name]: value })
+    setErrors({ ...errors, [name]: '' })
+    setFormError('')
+  }
+
+  function useDemoAccount() {
+    setValues({ email: 'haifawehbe@gmail.com', password: 'Demo1234' })
+    setErrors({})
+    setFormError('')
+  }
 
   function handleSubmit(event) {
     event.preventDefault()
 
-    if (!isValidEmail(email)) {
-      setError('Please enter a valid email address.')
+    // 1) check the fields
+    const found = validateLogin(values)
+    setErrors(found)
+
+    if (Object.keys(found).length > 0) {
       return
     }
 
-    if (!isValidPassword(password)) {
-      setError('Password must contain at least 8 characters.')
+    // 2) check the account
+    const problem = login(values.email, values.password)
+
+    if (problem) {
+      setFormError(problem)
       return
     }
 
-    // Simulate login
-    saveData('isLoggedIn', true)
-
-    setError('')
-    navigate('/')
+    navigate(from, { replace: true })
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4">
-      <main className="w-full max-w-md bg-[#111C2E] border border-slate-700 rounded-2xl p-6 sm:p-8 space-y-6">
+    <div className="flex min-h-screen items-center justify-center p-4">
+      <main className="w-full max-w-md space-y-6 rounded-2xl border border-slate-700 bg-[#111C2E] p-6 sm:p-8">
 
-        <div className="text-center space-y-2">
+        <div className="space-y-2 text-center">
           <h1 className="text-3xl font-bold text-emerald-500">
             Fitness Planner
           </h1>
 
-          <p className="text-[#94A3B8] text-sm">
+          <p className="text-sm text-[#94A3B8]">
             Welcome back! Please login to your account.
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
 
-          <div>
-            <label htmlFor="email" className="block text-sm font-semibold mb-2">
-              Email
-            </label>
-
-            <input
-              type="email"
-              id="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="name@example.com"
-              required
-              className="w-full bg-slate-800 border border-slate-600 text-slate-100 placeholder-slate-400 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="password" className="block text-sm font-semibold mb-2">
-              Password
-            </label>
-
-            <input
-              type="password"
-              id="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder="••••••••"
-              required
-              minLength="8"
-              className="w-full bg-slate-800 border border-slate-600 text-slate-100 placeholder-slate-400 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            />
-          </div>
-
-          {error && (
-            <p className="text-sm text-red-400" role="alert">
-              {error}
+          {formError && (
+            <p
+              role="alert"
+              className="rounded-lg border border-red-400 bg-red-950/40 p-3 text-sm text-red-200"
+            >
+              {formError}
             </p>
           )}
 
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => setError('Password recovery is not available yet.')}
-              className="text-sm text-[#38BDF8] hover:underline"
-            >
-              Forgot password?
-            </button>
-          </div>
+          <InputField
+            label="Email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            placeholder="name@example.com"
+            value={values.email}
+            onChange={handleChange}
+            error={errors.email}
+          />
 
-          <button
-            type="submit"
-            className="w-full bg-emerald-500 hover:bg-emerald-400 text-emerald-950 font-semibold rounded-lg px-4 py-3 transition-colors"
-          >
+          <InputField
+            label="Password"
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            placeholder="••••••••"
+            value={values.password}
+            onChange={handleChange}
+            error={errors.password}
+          />
+
+          <Button type="submit" className="w-full py-3">
             Login
-          </button>
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full py-3"
+            onClick={useDemoAccount}
+          >
+            Use demo account
+          </Button>
 
         </form>
 
@@ -110,7 +120,7 @@ function Login() {
           Don't have an account?{' '}
           <Link
             to="/register"
-            className="text-emerald-500 font-semibold hover:underline"
+            className="font-semibold text-emerald-500 hover:underline"
           >
             Register here
           </Link>
